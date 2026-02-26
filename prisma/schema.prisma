@@ -1,0 +1,221 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Enums
+enum Role {
+  user
+  admin
+  superadmin
+}
+
+enum SubscriptionStatus {
+  active
+  expired
+  canceled
+  pending_payment
+}
+
+enum PaymentMethod {
+  card
+  paypal
+  bank_transfer
+  crypto
+}
+
+enum PaymentStatus {
+  pending
+  completed
+  failed
+  refunded
+}
+
+enum VideoQuality {
+  quality240
+  quality360
+  quality480
+  quality720
+  quality1080
+  quality4k
+}
+
+enum SubscriptionType {
+  free
+  premium
+}
+
+// Models
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  username     String   @unique @db.VarChar(50)
+  email        String   @unique @db.VarChar(100)
+  passwordHash String   @db.VarChar(255)
+  role         Role     @default(user)
+  avatarUrl    String?  @db.VarChar(255)
+  createdAt    DateTime @default(now()) @db.Timestamp(6)
+  updatedAt    DateTime @updatedAt @db.Timestamp(6)
+
+  profile           Profile?
+  subscriptions     UserSubscription[]
+  createdMovies     Movie[]           @relation("CreatedMovies")
+  favorites         Favorite[]
+  reviews           Review[]//sharhlar
+  watchHistories    WatchHistory[]
+}
+
+model Profile {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @db.Uuid
+  fullName  String?  @db.VarChar(100)
+  phone     String?  @db.VarChar(20)
+  country   String?  @db.VarChar(50)
+  createdAt DateTime @default(now()) @db.Timestamp(6)
+  updatedAt DateTime @updatedAt @db.Timestamp(6)
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model SubscriptionPlan {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String   @db.VarChar(50)
+  price        Decimal  @db.Decimal(10, 2)
+  durationDays Int
+  features     Json//Xususiyatlari
+  isActive     Boolean  @default(true)
+
+  userSubscriptions UserSubscription[]
+}
+
+model UserSubscription {
+  id                String             @id @default(uuid()) @db.Uuid
+  userId            String             @db.Uuid
+  planId            String             @db.Uuid
+  startDate         DateTime           @default(now()) @db.Timestamp(6)
+  endDate           DateTime?          @db.Timestamp(6)
+  status            SubscriptionStatus @default(pending_payment)
+  autoRenew         Boolean            @default(false)//avtomatik yangilash
+  createdAt         DateTime           @default(now()) @db.Timestamp(6)
+  updatedAt         DateTime           @updatedAt @db.Timestamp(6)
+
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan              SubscriptionPlan   @relation(fields: [planId], references: [id], onDelete: Restrict)
+  payments          Payment[]
+}
+
+model Payment {
+  id                    String         @id @default(uuid()) @db.Uuid
+  userSubscriptionId    String         @db.Uuid
+  amount                Decimal        @db.Decimal(10, 2)
+  paymentMethod         PaymentMethod
+  paymentDetails        Json?
+  status                PaymentStatus
+  externalTransactionId String?        @db.VarChar(100)
+  createdAt             DateTime       @default(now()) @db.Timestamp(6)
+  updatedAt             DateTime       @updatedAt @db.Timestamp(6)
+
+  userSubscription      UserSubscription @relation(fields: [userSubscriptionId], references: [id], onDelete: Cascade)
+}
+
+model Category {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @db.VarChar(50)           // masalan: "Action", "Drama", "Komedia"
+  slug        String   @unique @db.VarChar(50)   // unik nom, url uchun: "action", "drama", "komediya"
+  description String?                            // qisqa tavsif (ixtiyoriy)
+
+  movieCategories MovieCategory[]               // ko‘p-ko‘p aloqa orqali kinolar bilan bog‘lanadi
+}
+
+model Movie {
+  id              String           @id @default(uuid()) @db.Uuid
+  title           String           @db.VarChar(100)
+  slug            String           @unique @db.VarChar(100)// url uchun: "action", "drama", "komediya"
+  description     String?
+  releaseYear     Int?
+  durationMinutes Int?
+  posterUrl       String?          @db.VarChar(255)
+  rating          Decimal?         @db.Decimal(3, 1)
+  subscriptionType SubscriptionType @default(free)
+  viewCount       Int              @default(0)
+  createdBy       String           @db.Uuid
+  createdAt       DateTime         @default(now()) @db.Timestamp(6)
+  updatedAt       DateTime         @updatedAt @db.Timestamp(6)
+
+  creator         User?            @relation("CreatedMovies", fields: [createdBy], references: [id], onDelete: SetNull)
+  movieCategories MovieCategory[]
+  files           MovieFile[]
+  favorites       Favorite[]
+  reviews         Review[]
+  watchHistories  WatchHistory[]
+}
+
+model MovieCategory {
+  id         String @id @default(uuid()) @db.Uuid
+  movieId    String @db.Uuid
+  categoryId String @db.Uuid
+
+  movie      Movie    @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([movieId, categoryId])
+}
+
+model MovieFile {
+  id        String      @id @default(uuid()) @db.Uuid
+  movieId   String      @db.Uuid
+  fileUrl   String      @db.VarChar(255)
+  quality   VideoQuality
+  language  String      @default("uz") @db.VarChar(20)
+  createdAt DateTime    @default(now()) @db.Timestamp(6)
+  updatedAt DateTime    @updatedAt @db.Timestamp(6)
+
+  movie     Movie       @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([movieId, quality, language]) // takrorlanishni oldini olish uchun
+}
+
+model Favorite {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  movieId   String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamp(6)
+  updatedAt DateTime @updatedAt @db.Timestamp(6)
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie     Movie    @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, movieId])
+}
+
+model Review {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  movieId   String   @db.Uuid
+  rating    Int      // 1-5 validatsiyani kodda qiling
+  comment   String?
+  createdAt DateTime @default(now()) @db.Timestamp(6)
+  updatedAt DateTime @updatedAt @db.Timestamp(6)
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie     Movie    @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, movieId])
+}
+
+model WatchHistory {
+  id                String   @id @default(uuid()) @db.Uuid
+  userId            String   @db.Uuid
+  movieId           String   @db.Uuid
+  watchedDuration   Int?
+  watchedPercentage Decimal? @db.Decimal(5, 2)
+  lastWatched       DateTime @default(now()) @db.Timestamp(6)
+  updatedAt         DateTime @updatedAt @db.Timestamp(6)
+
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie             Movie    @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, movieId])
+}
